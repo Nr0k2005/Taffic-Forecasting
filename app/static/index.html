@@ -37,8 +37,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .subtabs button{flex:1;padding:6px;font-size:12px;border-color:var(--line);color:var(--mute);background:#F5F7F6}
 .subtabs button.active{border-color:var(--sign);background:#E8F4EF;color:var(--sign)}
 .hidden{display:none!important}
-fieldset{border:1px dashed var(--line);border-radius:6px;margin:8px 0 0;padding:4px 12px 12px}
-fieldset[disabled]{opacity:.45}
 #err{color:#B42318;font-weight:600;margin-top:10px;min-height:1.4em;font-size:13px}
 .vms{background:#0D0D0D;border:6px solid #3A3F44;border-radius:8px;padding:18px 24px;color:var(--amber);
 font-family:'DotGothic16',var(--ui);text-shadow:0 0 8px rgba(255,180,0,.55)}
@@ -139,15 +137,7 @@ textarea.csvbox{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;min
 
   <label for="hz" class="row"><span>พยากรณ์ล่วงหน้า</span><output id="hzv">1 ชั่วโมง</output></label>
   <input id="hz" type="range" min="1" max="24" value="1">
-  <label><input id="custom" type="checkbox"> กำหนดเงื่อนไขอนาคตเอง (What-if)</label>
-  <fieldset id="cond" disabled>
-    <label class="row" for="c_temp"><span>อุณหภูมิ (°C)</span><output></output></label><input id="c_temp" type="range" min="-30" max="35" step="1" value="10">
-    <label class="row" for="c_rain"><span>ฝน (mm/ชม.)</span><output></output></label><input id="c_rain" type="range" min="0" max="20" step="0.5" value="0">
-    <label class="row" for="c_snow"><span>หิมะ (mm/ชม.)</span><output></output></label><input id="c_snow" type="range" min="0" max="0.5" step="0.01" value="0">
-    <label class="row" for="c_cloud"><span>เมฆ (%)</span><output></output></label><input id="c_cloud" type="range" min="0" max="100" step="5" value="40">
-    <label><input id="c_hol" type="checkbox"> เป็นวันหยุดราชการ</label>
-  </fieldset>
-  <p class="note">ปิดไว้ = ใช้สภาพอากาศชั่วโมงล่าสุดต่อเนื่องไปข้างหน้า (ฟีเจอร์เวลาจะอัปเดตตามชั่วโมงอัตโนมัติ)</p>
+  <p class="note">ใช้สภาพอากาศชั่วโมงล่าสุดต่อเนื่องไปข้างหน้า (ฟีเจอร์เวลาจะอัปเดตตามชั่วโมงอัตโนมัติ)</p>
   <button id="go" class="primary" type="button">พยากรณ์</button>
   <div id="err" role="alert"></div>
 </div></aside>
@@ -299,18 +289,12 @@ function rnd(){
   return new Date(a+Math.floor(Math.random()*((b-a)/36e5))*36e5).toISOString().slice(0,16);
 }
 
-function getConditions(){
-  if(!$('#custom').checked) return null;
-  return {temp_c:+$('#c_temp').value,rain_1h:+$('#c_rain').value,
-    snow_1h:+$('#c_snow').value,clouds_all:+$('#c_cloud').value,is_holiday:$('#c_hol').checked?1:0};
-}
-
 async function run(auto,tries=0){
   $('#err').textContent='';
-  const horizon=+$('#hz').value, conditions=getConditions();
+  const horizon=+$('#hz').value;
   let url='/predict', body;
   if(mode==='test'){
-    body={datetime:$('#dt').value.replace('T',' '),horizon,conditions};
+    body={datetime:$('#dt').value.replace('T',' '),horizon};
   }else if(liveSub==='tbl'){
     url='/predict/custom';
     const history=[...document.querySelectorAll('#liveRows tr')].map(tr=>({
@@ -322,11 +306,11 @@ async function run(auto,tries=0){
       clouds_all:+tr.querySelector('.r-cloud').value,
       is_holiday:tr.querySelector('.r-hol').checked?1:0
     }));
-    body={datetime:$('#live_dt').value.replace('T',' '),horizon,history,conditions};
+    body={datetime:$('#live_dt').value.replace('T',' '),horizon,history};
   }else{
     url='/predict/csv';
     const dtVal=$('#live_dt').value?$('#live_dt').value.replace('T',' '):null;
-    body={csv_text:$('#csvText').value,datetime:null,horizon,conditions};
+    body={csv_text:$('#csvText').value,datetime:null,horizon};
     if($('#csvText').value.includes(dtVal)) body.datetime=dtVal;
   }
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -401,9 +385,6 @@ $('#csvFile').onchange=async e=>{
   if(f) $('#csvText').value=await f.text();
 };
 $('#hz').oninput=e=>$('#hzv').textContent=e.target.value+' ชั่วโมง';
-$('#custom').onchange=e=>$('#cond').disabled=!e.target.checked;
-document.querySelectorAll('#cond input[type=range]').forEach(r=>{const o=r.previousElementSibling.querySelector('output');
-  const u=()=>o.textContent=r.value;r.addEventListener('input',u);u()});
 $('#go').onclick=()=>run(false);
 $('#rnd').onclick=()=>{$('#dt').value=rnd();run(true)};
 init();

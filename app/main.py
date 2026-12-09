@@ -10,18 +10,9 @@ STATIC_DIR = Path(__file__).resolve().parent / 'static'
 app = FastAPI(title='I-94 Traffic Volume Forecaster')
 
 
-class Conditions(BaseModel):
-    temp_c: float | None = Field(None, ge=-40, le=45)
-    rain_1h: float | None = Field(None, ge=0, le=100)
-    snow_1h: float | None = Field(None, ge=0, le=5)
-    clouds_all: float | None = Field(None, ge=0, le=100)
-    is_holiday: int | None = Field(None, ge=0, le=1)
-
-
 class PredictRequest(BaseModel):
     datetime: str = Field(..., description='Last known hour, e.g. 2018-05-14 08:00')
     horizon: int = Field(1, ge=1, le=24)
-    conditions: Conditions | None = None
 
 
 class HourlyPoint(BaseModel):
@@ -45,14 +36,12 @@ class CustomPredictRequest(BaseModel):
     datetime: str = Field(..., description='Last known hour, e.g. 2026-12-10 00:00')
     horizon: int = Field(1, ge=1, le=24)
     history: list[HourlyPoint]
-    conditions: Conditions | None = None
 
 
 class CsvPredictRequest(BaseModel):
     csv_text: str = Field(..., description='Raw CSV content matching notebook preprocessing schema')
     datetime: str | None = Field(None, description='Optional target origin YYYY-MM-DD HH:MM (defaults to latest row)')
     horizon: int = Field(1, ge=1, le=24)
-    conditions: Conditions | None = None
 
 
 @app.get('/')
@@ -90,10 +79,9 @@ def predict(req: PredictRequest):
         ts = pd.Timestamp(req.datetime)
     except ValueError:
         raise HTTPException(status_code=400, detail='รูปแบบวันเวลาไม่ถูกต้อง ใช้ YYYY-MM-DD HH:MM')
-    cond = req.conditions.model_dump(exclude_none=True) if req.conditions else None
     start = time.time()
     try:
-        result = model.forecast(ts, req.horizon, cond)
+        result = model.forecast(ts, req.horizon)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     result['time_ms'] = round((time.time() - start) * 1000)
@@ -106,11 +94,10 @@ def predict_custom(req: CustomPredictRequest):
         ts = pd.Timestamp(req.datetime).floor('h')
     except ValueError:
         raise HTTPException(status_code=400, detail='รูปแบบวันเวลาไม่ถูกต้อง ใช้ YYYY-MM-DD HH:MM')
-    cond = req.conditions.model_dump(exclude_none=True) if req.conditions else None
     history_rows = [row.model_dump(exclude_none=True) for row in req.history]
     start = time.time()
     try:
-        result = model.forecast_custom(ts, history_rows, req.horizon, cond)
+        result = model.forecast_custom(ts, history_rows, req.horizon)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     result['time_ms'] = round((time.time() - start) * 1000)
@@ -125,10 +112,9 @@ def predict_csv(req: CsvPredictRequest):
             ts = pd.Timestamp(req.datetime).floor('h')
         except ValueError:
             raise HTTPException(status_code=400, detail='รูปแบบวันเวลาไม่ถูกต้อง ใช้ YYYY-MM-DD HH:MM')
-    cond = req.conditions.model_dump(exclude_none=True) if req.conditions else None
     start = time.time()
     try:
-        result = model.forecast_csv(req.csv_text, ts, req.horizon, cond)
+        result = model.forecast_csv(req.csv_text, ts, req.horizon)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     result['time_ms'] = round((time.time() - start) * 1000)

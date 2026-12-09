@@ -146,13 +146,9 @@ def _run_forecast(
     hist_raw_tv: np.ndarray,
     last_raw_num: np.ndarray,
     horizon: int,
-    cond: dict | None = None,
     actuals: list[float | None] | None = None,
 ):
     future_num = last_raw_num.copy()
-    for k, v in (cond or {}).items():
-        if k in NUM_COLS:
-            future_num[NUM_COLS.index(k)] = v
 
     ma = float(np.mean(hist_raw_tv))
     naive_val = round(float(hist_raw_tv[-1]), 1)
@@ -187,11 +183,10 @@ def _run_forecast(
     return {
         'history': hist,
         'forecast': rows,
-        'conditions': {c: round(float(future_num[NUM_COLS.index(c)]), 3) for c in NUM_COLS if c != 'traffic_volume'},
     }
 
 
-def forecast(ts: pd.Timestamp, horizon: int, cond: dict | None = None):
+def forecast(ts: pd.Timestamp, horizon: int):
     if ts not in DF.index or not ORIGIN_OK[DF.index.get_loc(ts)]:
         raise ValueError('ช่วงเวลานี้อยู่นอกชุดทดสอบ หรือข้อมูล %d ชั่วโมงก่อนหน้าไม่ต่อเนื่อง' % WINDOW)
     i = DF.index.get_loc(ts)
@@ -204,7 +199,7 @@ def forecast(ts: pd.Timestamp, horizon: int, cond: dict | None = None):
         else None
         for h in range(1, horizon + 1)
     ]
-    return _run_forecast(ts, win_scaled, hist_raw_tv, last_raw_num, horizon, cond, actuals)
+    return _run_forecast(ts, win_scaled, hist_raw_tv, last_raw_num, horizon, actuals)
 
 
 def preprocess_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
@@ -275,7 +270,7 @@ def preprocess_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def forecast_custom(ts: pd.Timestamp, history_rows: list[dict], horizon: int, cond: dict | None = None):
+def forecast_custom(ts: pd.Timestamp, history_rows: list[dict], horizon: int):
     """Forecast from 24 user-supplied hourly records without referencing the test set."""
     if len(history_rows) != WINDOW:
         raise ValueError(f'ต้องระบุข้อมูลย้อนหลัง {WINDOW} ชั่วโมง (ได้รับ {len(history_rows)} แถว)')
@@ -297,10 +292,10 @@ def forecast_custom(ts: pd.Timestamp, history_rows: list[dict], horizon: int, co
 
     raw_num = win_df[NUM_COLS].to_numpy(dtype=float)
     win_scaled = np.hstack([scale_num(raw_num), win_df[TIME_COLS].to_numpy(dtype=float)])
-    return _run_forecast(ts, win_scaled, raw_num[:, T_NUM], raw_num[-1].copy(), horizon, cond, actuals=None)
+    return _run_forecast(ts, win_scaled, raw_num[:, T_NUM], raw_num[-1].copy(), horizon, actuals=None)
 
 
-def forecast_csv(csv_text: str, ts: pd.Timestamp | None, horizon: int, cond: dict | None = None):
+def forecast_csv(csv_text: str, ts: pd.Timestamp | None, horizon: int):
     """Preprocess raw CSV (same format as Metro_Interstate_Traffic_Volume.csv) and forecast."""
     if not csv_text or not csv_text.strip():
         raise ValueError('กรุณาวางข้อมูล CSV หรือเลือกไฟล์ CSV ก่อนพยากรณ์')
@@ -333,4 +328,4 @@ def forecast_csv(csv_text: str, ts: pd.Timestamp | None, horizon: int, cond: dic
         else None
         for h in range(1, horizon + 1)
     ]
-    return _run_forecast(target_ts, win_scaled, raw_num[:, T_NUM], raw_num[-1].copy(), horizon, cond, actuals=actuals)
+    return _run_forecast(target_ts, win_scaled, raw_num[:, T_NUM], raw_num[-1].copy(), horizon, actuals=actuals)
