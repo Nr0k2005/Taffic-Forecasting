@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>พยากรณ์ปริมาณจราจร I-94</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{--sign:#0A6B47;--ink:#1B2127;--mute:#5C6670;--paper:#E6EAE8;--card:#fff;--line:#CCD3D0;--amber:#FFB400;
+--model:#D9480F;--naive:#44688C;--ma:#7A5AB8;--act:#0A6B47;--ui:'IBM Plex Sans Thai',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.6 var(--ui);font-variant-numeric:tabular-nums}
+header{background:var(--sign);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px;
+border-bottom:6px solid #fff;box-shadow:0 0 0 3px var(--sign)}
+.shield{width:46px;height:52px;background:#1F4E9C;border:3px solid #fff;border-top:10px solid #C8102E;
+border-radius:6px 6px 24px 24px;display:grid;place-items:center;font-weight:700;font-size:18px}
+header h1{font-size:22px;margin:0;line-height:1.2}header p{margin:0;opacity:.85;font-size:13px}
+#status{margin-left:auto;font-size:13px}
+main{display:grid;grid-template-columns:320px 1fr;gap:20px;max-width:1180px;margin:20px auto;padding:0 16px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+aside .card{position:sticky;top:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input[type=datetime-local],button{font:inherit}
+input[type=datetime-local]{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px}
+input[type=range]{width:100%;accent-color:var(--sign)}
+.row{display:flex;justify-content:space-between;gap:8px}.row output{color:var(--mute)}
+button{cursor:pointer;border-radius:6px;padding:10px 14px;border:1px solid var(--sign);background:#fff;color:var(--sign);font-weight:600}
+button.primary{background:var(--sign);color:#fff;width:100%;margin-top:16px;font-size:16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+fieldset{border:1px dashed var(--line);border-radius:6px;margin:8px 0 0;padding:4px 12px 12px}
+fieldset[disabled]{opacity:.45}
+#err{color:#B42318;font-weight:600;margin-top:10px;min-height:1.4em}
+.vms{background:#0D0D0D;border:6px solid #3A3F44;border-radius:8px;padding:18px 24px;color:var(--amber);
+font-family:'DotGothic16',var(--ui);text-shadow:0 0 8px rgba(255,180,0,.55)}
+.vms small{display:block;font-size:15px;letter-spacing:.04em}
+.vms .big{font-size:clamp(44px,9vw,76px);line-height:1.1}.vms .unit{font-size:20px;margin-left:8px}
+.vms .cmp{font-size:16px;opacity:.9}
+.chartwrap{margin-top:16px}svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:8px 0}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+#readout{min-height:1.6em;font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:600}td.best{font-weight:700;color:var(--act)}
+h2{font-size:16px;margin:0 0 8px}.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.warn{background:#FFF4D6;border-left:4px solid var(--amber);padding:8px 12px;border-radius:4px;font-size:13px;margin-top:10px}
+section+section{margin-top:16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="shield" aria-hidden="true">94</div>
+  <div><h1>พยากรณ์ปริมาณจราจร Interstate 94</h1><p>Minneapolis – St. Paul · โมเดล LSTM ใช้ข้อมูลย้อนหลัง <span id="win">6</span> ชั่วโมง</p></div>
+  <div id="status" role="status">กำลังเชื่อมต่อโมเดล…</div>
+</header>
+<main>
+<aside><div class="card">
+  <label for="dt">ชั่วโมงล่าสุดที่ทราบข้อมูล</label>
+  <input id="dt" type="datetime-local" step="3600">
+  <button id="rnd" type="button" style="margin-top:8px;width:100%">สุ่มช่วงเวลาจากชุดทดสอบ</button>
+  <label for="hz" class="row"><span>พยากรณ์ล่วงหน้า</span><output id="hzv">1 ชั่วโมง</output></label>
+  <input id="hz" type="range" min="1" max="24" value="1">
+  <label><input id="custom" type="checkbox"> กำหนดเงื่อนไขเอง (What-if)</label>
+  <fieldset id="cond" disabled>
+    <label class="row" for="c_temp"><span>อุณหภูมิ (°C)</span><output></output></label><input id="c_temp" type="range" min="-30" max="35" step="1" value="10">
+    <label class="row" for="c_rain"><span>ฝน (mm/ชม.)</span><output></output></label><input id="c_rain" type="range" min="0" max="20" step="0.5" value="0">
+    <label class="row" for="c_snow"><span>หิมะ (mm/ชม.)</span><output></output></label><input id="c_snow" type="range" min="0" max="0.5" step="0.01" value="0">
+    <label class="row" for="c_cloud"><span>เมฆ (%)</span><output></output></label><input id="c_cloud" type="range" min="0" max="100" step="5" value="40">
+    <label><input id="c_hol" type="checkbox"> เป็นวันหยุดราชการ</label>
+  </fieldset>
+  <p class="note">ปิดไว้ = ใช้สภาพอากาศชั่วโมงล่าสุดต่อเนื่องไปข้างหน้า</p>
+  <button id="go" class="primary" type="button">พยากรณ์</button>
+  <div id="err" role="alert"></div>
+</div></aside>
+
+<div>
+  <section class="vms" aria-live="polite">
+    <small id="v1">ชั่วโมงถัดไป</small>
+    <div><span class="big" id="v2">----</span><span class="unit">คัน/ชม.</span></div>
+    <div class="cmp" id="v3">เลือกเวลาแล้วกดพยากรณ์</div>
+  </section>
+
+  <section class="card chartwrap">
+    <h2>ปริมาณจราจร: ย้อนหลัง → พยากรณ์</h2>
+    <div class="legend" id="legend"></div>
+    <svg id="chart" viewBox="0 0 720 300" role="img" aria-label="กราฟพยากรณ์ปริมาณจราจร"></svg>
+    <div id="readout">เลื่อนเมาส์บนกราฟเพื่อดูค่า</div>
+    <table id="tbl"></table>
+  </section>
+
+  <section class="card">
+    <h2>ประสิทธิภาพบนชุดทดสอบ (พยากรณ์ 1 ชั่วโมง)</h2>
+    <table id="met"></table>
+    <p class="note" id="metnote"></p>
+  </section>
+
+  <section class="card">
+    <h2>ข้อจำกัดของระบบ</h2>
+    <div class="warn">ใช้ข้อมูลย้อนหลังของ I-94 สหรัฐอเมริกา ปี 2015–2018 ไม่ใช่ข้อมูลเรียลไทม์ ไม่รู้จักอุบัติเหตุ งานอีเวนต์ หรือการปิดถนน และการพยากรณ์หลายชั่วโมงจะคลาดเคลื่อนสะสมเพราะนำค่าพยากรณ์ป้อนกลับเป็น input ควรใช้เป็นข้อมูลประกอบการตัดสินใจเท่านั้น</div>
+  </section>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s), fmt=n=>Math.round(n).toLocaleString('en-US');
+const SERIES=[['history','ข้อมูลย้อนหลัง','#1B2127',''],['actual','ค่าจริง','#0A6B47',''],['model','โมเดล LSTM','#D9480F',''],
+['naive','Naïve','#44688C','6 4'],['moving_avg','Moving Average','#7A5AB8','2 4']];
+let info, last;
+$('#legend').innerHTML=SERIES.map(s=>`<span><i style="border-color:${s[2]};border-top-style:${s[3]?'dashed':'solid'}"></i>${s[1]}</span>`).join('');
+
+async function init(){
+  try{
+    info=await (await fetch('/info')).json();
+    $('#win').textContent=info.window; $('#status').textContent='โมเดลพร้อมใช้งาน';
+    $('#dt').min=info.first_origin.replace(' ','T'); $('#dt').max=info.last_origin.replace(' ','T');
+    metrics(await (await fetch('/metrics')).json());
+    $('#dt').value=rnd(); run(true);
+  }catch(e){$('#status').textContent='เชื่อมต่อโมเดลไม่ได้'}
+}
+function rnd(){
+  const a=Date.parse(info.first_origin.replace(' ','T')+'Z'), b=Date.parse(info.last_origin.replace(' ','T')+'Z');
+  return new Date(a+Math.floor(Math.random()*((b-a)/36e5))*36e5).toISOString().slice(0,16);
+}
+async function run(auto,tries=0){
+  $('#err').textContent='';
+  const body={datetime:$('#dt').value.replace('T',' '),horizon:+$('#hz').value,conditions:null};
+  if($('#custom').checked) body.conditions={temp_c:+$('#c_temp').value,rain_1h:+$('#c_rain').value,
+    snow_1h:+$('#c_snow').value,clouds_all:+$('#c_cloud').value,is_holiday:$('#c_hol').checked?1:0};
+  const r=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!r.ok){
+    if(auto&&tries<8){$('#dt').value=rnd();return run(true,tries+1)}
+    $('#err').textContent=typeof d.detail==='string'?d.detail:'ข้อมูลที่ป้อนไม่ถูกต้อง';return;
+  }
+  render(d);
+}
+function render(d){
+  last=d; const f=d.forecast[0], hh=t=>t.slice(11,16);
+  $('#v1').textContent=`ชั่วโมงถัดไป ${hh(f.time)} น.  (${f.time.slice(0,10)})`;
+  $('#v2').textContent=fmt(f.model);
+  $('#v3').textContent=f.actual==null?'ไม่มีค่าจริงสำหรับเทียบ':
+    `ค่าจริง ${fmt(f.actual)} คัน · คลาดเคลื่อน ${(Math.abs(f.model-f.actual)/f.actual*100).toFixed(1)}%`;
+  $('#tbl').innerHTML='<tr><th>เวลา</th><th>โมเดล</th><th>Naïve</th><th>MA</th><th>ค่าจริง</th></tr>'+
+    d.forecast.map(x=>`<tr><td>${x.time.slice(5)}</td><td>${fmt(x.model)}</td><td>${fmt(x.naive)}</td><td>${fmt(x.moving_avg)}</td><td>${x.actual==null?'–':fmt(x.actual)}</td></tr>`).join('');
+  chart(d);
+}
+function chart(d){
+  const W=720,H=300,m={l:52,r:14,t:12,b:28}, n=d.history.length, tot=n+d.forecast.length;
+  const xs=i=>m.l+i/(tot-1)*(W-m.l-m.r);
+  const all=[...d.history.map(p=>p.traffic),...d.forecast.flatMap(f=>[f.model,f.naive,f.moving_avg,f.actual]).filter(v=>v!=null)];
+  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*.12||200;lo=Math.max(0,lo-pad);hi+=pad;
+  const ys=v=>m.t+(1-(v-lo)/(hi-lo))*(H-m.t-m.b);
+  const anchor=[n-1,d.history[n-1].traffic];
+  const pts={history:d.history.map((p,i)=>[i,p.traffic])};
+  ['actual','model','naive','moving_avg'].forEach(k=>{
+    const p=d.forecast.map((f,j)=>f[k]==null?null:[n+j,f[k]]).filter(Boolean);
+    if(p.length)pts[k]=[anchor,...p];});
+  const labels=[...d.history.map(p=>p.time),...d.forecast.map(f=>f.time)], step=Math.ceil(tot/7);
+  let s='';
+  for(let g=0;g<=4;g++){const v=lo+(hi-lo)*g/4,y=ys(v);
+    s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="#E1E5E3"/><text x="${m.l-6}" y="${y+4}" text-anchor="end" font-size="11" fill="#5C6670">${fmt(v)}</text>`;}
+  labels.forEach((t,i)=>{if(i%step===0)s+=`<text x="${xs(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="#5C6670">${t.slice(11,16)}</text>`});
+  s+=`<line x1="${xs(n-1)}" x2="${xs(n-1)}" y1="${m.t}" y2="${H-m.b}" stroke="#9AA4AD" stroke-dasharray="3 3"/>`;
+  SERIES.forEach(([k,,c,dash])=>{if(pts[k])s+=`<polyline fill="none" stroke="${c}" stroke-width="${k==='model'?3:2}" stroke-dasharray="${dash}" points="${pts[k].map(p=>xs(p[0])+','+ys(p[1])).join(' ')}"/>`});
+  if(pts.model)s+=pts.model.slice(1).map(p=>`<circle cx="${xs(p[0])}" cy="${ys(p[1])}" r="3.5" fill="#D9480F"/>`).join('');
+  s+=`<rect id="hit" x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent"/>`;
+  $('#chart').innerHTML=s;
+  $('#hit').onmousemove=e=>{
+    const r=$('#chart').getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W;
+    const i=Math.max(0,Math.min(tot-1,Math.round((x-m.l)/(W-m.l-m.r)*(tot-1))));
+    if(i<n){$('#readout').textContent=`${labels[i]} · ข้อมูลย้อนหลัง ${fmt(d.history[i].traffic)} คัน`;return}
+    const f=d.forecast[i-n];
+    $('#readout').textContent=`${f.time} · โมเดล ${fmt(f.model)} · Naïve ${fmt(f.naive)} · MA ${fmt(f.moving_avg)} · ค่าจริง ${f.actual==null?'–':fmt(f.actual)}`};
+}
+function metrics(m){
+  const rows=[['model','โมเดล LSTM'],['naive','Naïve (ค่าชั่วโมงล่าสุด)'],['moving_avg','Moving Average']], ks=['mae','rmse','mape'];
+  const best=Object.fromEntries(ks.map(k=>[k,Math.min(...rows.map(r=>m[r[0]][k]))]));
+  $('#met').innerHTML='<tr><th>วิธี</th><th>MAE (คัน)</th><th>RMSE (คัน)</th><th>MAPE (%)</th></tr>'+
+    rows.map(([r,name])=>`<tr><td>${name}</td>${ks.map(k=>`<td class="${m[r][k]===best[k]?'best':''}">${m[r][k].toLocaleString('en-US')}</td>`).join('')}</tr>`).join('');
+  $('#metnote').textContent=`คำนวณจาก ${m.n.toLocaleString('en-US')} ช่วงเวลาในชุดทดสอบ ตัวหนาสีเขียวคือค่าที่ดีที่สุด`+
+    (m.model.mae>m.naive.mae?' · ขณะนี้โมเดลยังไม่ชนะ Baseline ในตัวชี้วัด MAE':'');
+}
+$('#hz').oninput=e=>$('#hzv').textContent=e.target.value+' ชั่วโมง';
+$('#custom').onchange=e=>$('#cond').disabled=!e.target.checked;
+document.querySelectorAll('#cond input[type=range]').forEach(r=>{const o=r.previousElementSibling.querySelector('output');
+  const u=()=>o.textContent=r.value;r.addEventListener('input',u);u()});
+$('#go').onclick=()=>run(false);
+$('#rnd').onclick=()=>{$('#dt').value=rnd();run(true)};
+init();
+</script>
+</body>
+</html>
