@@ -64,9 +64,23 @@ section+section{margin-top:16px}
 .tbl24 input[type=number]{width:56px;padding:2px 3px;font-size:12px;text-align:right}
 .tbl24 input.num-sm{width:44px}
 textarea.csvbox{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;min-height:150px;resize:vertical;margin-top:6px}
+button:disabled{opacity:.6;cursor:not-allowed}
+.loading-overlay{position:fixed;inset:0;background:rgba(27,33,39,.48);backdrop-filter:blur(2px);display:grid;place-items:center;z-index:999;padding:16px}
+.loading-box{background:var(--card);border:2px solid var(--sign);border-radius:12px;padding:24px 28px;text-align:center;max-width:340px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.spinner{width:44px;height:44px;margin:0 auto 12px;border:4px solid #E1E5E3;border-top-color:var(--sign);border-right-color:var(--amber);border-radius:50%;animation:spin .8s linear infinite}
+.loading-box strong{display:block;font-size:16px;color:var(--ink)}
+.loading-box span{display:block;font-size:13px;color:var(--mute);margin-top:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
+<div id="loading" class="loading-overlay hidden" role="status" aria-live="assertive" aria-busy="true">
+  <div class="loading-box">
+    <div class="spinner" aria-hidden="true"></div>
+    <strong id="loadTitle">กำลังประมวลผลและพยากรณ์…</strong>
+    <span id="loadSub">โมเดล GRU กำลังคำนวณปริมาณจราจร โปรดรอสักครู่</span>
+  </div>
+</div>
 <header>
   <div class="shield" aria-hidden="true">94</div>
   <div>
@@ -268,7 +282,17 @@ function fillSampleCsv(){
   $('#csvText').value=lines.join('\n');
 }
 
+function setLoading(on,title='กำลังประมวลผลและพยากรณ์…',sub='โมเดล GRU กำลังคำนวณปริมาณจราจร โปรดรอสักครู่'){
+  $('#loadTitle').textContent=title;
+  $('#loadSub').textContent=sub;
+  $('#loading').classList.toggle('hidden',!on);
+  $('#go').disabled=on;
+  $('#rnd').disabled=on;
+  $('#go').textContent=on?'กำลังพยากรณ์…':'พยากรณ์';
+}
+
 async function init(){
+  setLoading(true,'กำลังโหลดข้อมูลโมเดล…','กำลังเชื่อมต่อกับโมเดล GRU และชุดทดสอบ');
   try{
     info=await (await fetch('/info')).json();
     $('#mname').textContent=`${info.model_type||'GRU'} (${info.model})`;
@@ -280,8 +304,11 @@ async function init(){
     $('#dt').value=rnd();
     $('#live_dt').value=localIsoHour();
     buildLiveRows(true);
-    run(true);
-  }catch(e){$('#status').textContent='เชื่อมต่อโมเดลไม่ได้'}
+    await run(true);
+  }catch(e){
+    $('#status').textContent='เชื่อมต่อโมเดลไม่ได้';
+    setLoading(false);
+  }
 }
 
 function rnd(){
@@ -291,35 +318,48 @@ function rnd(){
 
 async function run(auto,tries=0){
   $('#err').textContent='';
-  const horizon=+$('#hz').value;
-  let url='/predict', body;
-  if(mode==='test'){
-    body={datetime:$('#dt').value.replace('T',' '),horizon};
-  }else if(liveSub==='tbl'){
-    url='/predict/custom';
-    const history=[...document.querySelectorAll('#liveRows tr')].map(tr=>({
-      date_time:tr.dataset.ts,
-      traffic_volume:+tr.querySelector('.r-tv').value,
-      temp_c:+tr.querySelector('.r-tc').value,
-      rain_1h:+tr.querySelector('.r-rain').value,
-      snow_1h:+tr.querySelector('.r-snow').value,
-      clouds_all:+tr.querySelector('.r-cloud').value,
-      is_holiday:tr.querySelector('.r-hol').checked?1:0
-    }));
-    body={datetime:$('#live_dt').value.replace('T',' '),horizon,history};
-  }else{
-    url='/predict/csv';
-    const dtVal=$('#live_dt').value?$('#live_dt').value.replace('T',' '):null;
-    body={csv_text:$('#csvText').value,datetime:null,horizon};
-    if($('#csvText').value.includes(dtVal)) body.datetime=dtVal;
+  setLoading(true);
+  let keepLoading=false;
+  try{
+    const horizon=+$('#hz').value;
+    let url='/predict', body;
+    if(mode==='test'){
+      body={datetime:$('#dt').value.replace('T',' '),horizon};
+    }else if(liveSub==='tbl'){
+      url='/predict/custom';
+      const history=[...document.querySelectorAll('#liveRows tr')].map(tr=>({
+        date_time:tr.dataset.ts,
+        traffic_volume:+tr.querySelector('.r-tv').value,
+        temp_c:+tr.querySelector('.r-tc').value,
+        rain_1h:+tr.querySelector('.r-rain').value,
+        snow_1h:+tr.querySelector('.r-snow').value,
+        clouds_all:+tr.querySelector('.r-cloud').value,
+        is_holiday:tr.querySelector('.r-hol').checked?1:0
+      }));
+      body={datetime:$('#live_dt').value.replace('T',' '),horizon,history};
+    }else{
+      url='/predict/csv';
+      const dtVal=$('#live_dt').value?$('#live_dt').value.replace('T',' '):null;
+      body={csv_text:$('#csvText').value,datetime:null,horizon};
+      if($('#csvText').value.includes(dtVal)) body.datetime=dtVal;
+    }
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){
+      if(mode==='test'&&auto&&tries<8){
+        $('#dt').value=rnd();
+        keepLoading=true;
+        return await run(true,tries+1);
+      }
+      $('#err').textContent=typeof d.detail==='string'?d.detail:'ข้อมูลที่ป้อนไม่ถูกต้อง';
+      return;
+    }
+    render(d);
+  }catch(e){
+    $('#err').textContent='เกิดข้อผิดพลาดในการเชื่อมต่อกับเซิร์ฟเวอร์';
+  }finally{
+    if(!keepLoading) setLoading(false);
   }
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const d=await r.json();
-  if(!r.ok){
-    if(mode==='test'&&auto&&tries<8){$('#dt').value=rnd();return run(true,tries+1)}
-    $('#err').textContent=typeof d.detail==='string'?d.detail:'ข้อมูลที่ป้อนไม่ถูกต้อง';return;
-  }
-  render(d);
 }
 
 function render(d){
